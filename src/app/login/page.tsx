@@ -16,6 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { collection, query, where, getDocs, doc, setDoc } from "firebase/firestore";
 import { createUserWithEmailAndPassword } from "firebase/auth";
+import { SomnielLoginPanel } from "../../somniel/SomnielLogin";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -198,6 +199,16 @@ export default function LoginPage() {
             </AlertDescription>
           </Alert>
         )}
+
+        {/* Somniel Login: canonical hosted panel, loaded at runtime.
+            Additive — the existing ProSeU account sign-in below is unchanged
+            and still gates profile/data keyed by Firebase UID. */}
+        <Card className="border shadow-2xl bg-card/80 backdrop-blur-md rounded-3xl overflow-hidden p-6">
+          <SomnielLoginPanel />
+          <p className="text-muted-foreground text-xs font-medium mt-4">
+            Your existing ProSeU account sign-in is still available below.
+          </p>
+        </Card>
 
         <Card className="border shadow-2xl bg-card/80 backdrop-blur-md rounded-3xl overflow-hidden">
           <Tabs defaultValue="login" className="w-full">

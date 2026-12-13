@@ -1,4 +1,6 @@
-import React,{Suspense,useMemo} from 'react';import {createRoot} from 'react-dom/client';import {HashRouter,Routes,Route,useParams} from 'react-router-dom';import AppLayout from './layout';
+import React,{Suspense,useMemo} from 'react';
+import {initSomnielLogin} from '../src/somniel/SomnielLogin';
+initSomnielLogin();import {createRoot} from 'react-dom/client';import {HashRouter,Routes,Route,useParams} from 'react-router-dom';import AppLayout from './layout';
 import DatabaseCheckPage from '../src/app/database-check/page';
 import { AppErrorBoundary } from './error-boundary';import LearnLayout from '../src/app/learn/layout';
 import Page0 from '../src/app/admin/page';
