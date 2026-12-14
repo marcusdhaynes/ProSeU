@@ -9,6 +9,7 @@ export interface ReleaseInfo {
   notes: string;
   url: string;
   publishedAt: string | null;
+  downloadUrl: string | null; // installable APK asset, when the release has one
 }
 
 export function parseSemver(v: string): number[] {
@@ -40,6 +41,10 @@ export async function fetchLatestRelease(): Promise<ReleaseInfo | null> {
     notes: data.body || "",
     url: data.html_url || `https://github.com/${GITHUB_REPO}/releases`,
     publishedAt: data.published_at ?? null,
+    downloadUrl:
+      (Array.isArray(data.assets) ? data.assets : []).find(
+        (a: any) => /\.apk$/i.test(String(a?.name ?? "")) && a?.browser_download_url
+      )?.browser_download_url ?? null,
   };
 }
 
@@ -63,7 +68,16 @@ export function dismissVersion(version: string): void {
 /** Web apps refresh to the deployed version; native builds open the release page
  *  so the platform install flow (e.g. Android's install tap) can run. */
 export function applyUpdate(release: ReleaseInfo): void {
+  // Native Android (Tauri): download the signed APK; Android shows its
+  // install prompt. Web: refresh to the newly deployed version.
+  const isNative =
+    typeof window !== "undefined" &&
+    ("__TAURI_INTERNALS__" in window || "__TAURI__" in window);
+  if (isNative && release.downloadUrl) {
+    window.open(release.downloadUrl, "_blank", "noopener");
+    return;
+  }
   const isHttp = typeof window !== "undefined" && /^https?:$/.test(window.location.protocol);
-  if (isHttp) { window.location.reload(); return; }
-  window.open(release.url, "_blank", "noopener");
+  if (isHttp && !isNative) { window.location.reload(); return; }
+  window.open(release.downloadUrl ?? release.url, "_blank", "noopener");
 }
