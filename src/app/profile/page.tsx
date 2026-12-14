@@ -35,6 +35,7 @@ import { initiateSignOut } from "@/firebase/non-blocking-login";
 import { doc, collection } from "firebase/firestore";
 import Link from "next/link";
 import { useAdminAccess } from '@/hooks/use-admin-access';
+import { UpdatesSection } from "../../updates/UpdatesSection";
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -296,6 +297,8 @@ export default function ProfilePage() {
           </Card>
         </div>
       </div>
+
+      <UpdatesSection />
     </div>
   );
 }
