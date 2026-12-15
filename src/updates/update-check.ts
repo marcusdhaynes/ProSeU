@@ -2,6 +2,7 @@
 // Checks this repo's GitHub Releases and compares semver against the current version.
 export const GITHUB_REPO = "marcusdhaynes/ProSeU";
 export const CURRENT_VERSION = "0.1.0"; // from package.json at rollout
+export function isNativeContext(): boolean { return typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || "__TAURI__" in window); }
 
 export interface ReleaseInfo {
   version: string; // e.g. "1.2.3" (tag without leading "v")
@@ -28,6 +29,7 @@ export function compareSemver(a: string, b: string): number {
 }
 
 export async function fetchLatestRelease(): Promise<ReleaseInfo | null> {
+  if (!isNativeContext()) return null;
   const res = await fetch(
     `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`,
     { headers: { Accept: "application/vnd.github+json" } }
@@ -70,14 +72,11 @@ export function dismissVersion(version: string): void {
 export function applyUpdate(release: ReleaseInfo): void {
   // Native Android (Tauri): download the signed APK; Android shows its
   // install prompt. Web: refresh to the newly deployed version.
-  const isNative =
-    typeof window !== "undefined" &&
-    ("__TAURI_INTERNALS__" in window || "__TAURI__" in window);
+  const isNative = isNativeContext();
   if (isNative && release.downloadUrl) {
     window.open(release.downloadUrl, "_blank", "noopener");
     return;
   }
-  const isHttp = typeof window !== "undefined" && /^https?:$/.test(window.location.protocol);
-  if (isHttp && !isNative) { window.location.reload(); return; }
+  if (!isNative) return;
   window.open(release.downloadUrl ?? release.url, "_blank", "noopener");
 }
