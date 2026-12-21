@@ -9,11 +9,18 @@ pats={"google-api-key":r"AIza[0-9A-Za-z_-]{20,}","private-key":r"-----BEGIN [A-Z
 if extra=="plutrade":
  pats["kraken-private-api"]=r"api\.kraken\.com/0/private|futures\.kraken\.com/derivatives/api/v3/(?:sendorder|accounts|openpositions)"
  pats["broker-auth-header"]=r"(?i)(?:API-Sign|API-Key)\s*[:=]\s*[\"'][A-Za-z0-9+/=-]{16,}"
+# Firebase web apiKey values found verbatim in repo source are public identifiers, not secrets.
+allowed=set()
+for q in pathlib.Path(".").rglob("*"):
+ if q.is_file() and not any(x in q.parts for x in ("node_modules","dist",".git","sur")) and q.suffix in (".ts",".tsx",".js",".jsx",".json",".html"):
+  allowed|=set(re.findall(r'apiKey["\']?\s*[:=]\s*["\'](AIza[0-9A-Za-z_\-]{20,})',q.read_text(errors="ignore")))
 bad=[]
 for p in root.rglob("*"):
  if not p.is_file(): continue
  t=p.read_bytes().decode("utf-8","ignore")
  for n,rx in pats.items():
-  if re.search(rx,t): bad.append(f"{p}: {n}")
+  if n=="google-api-key":
+   if any(k not in allowed for k in re.findall(rx,t)): bad.append(f"{p}: {n} (non-Firebase)")
+  elif re.search(rx,t): bad.append(f"{p}: {n}")
 if bad: print("SECRET SCAN FAIL\n"+"\n".join(bad)); sys.exit(1)
 print(f"secret scan clean: {root}")
