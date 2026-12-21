@@ -1,0 +1,11 @@
+app-id: com.marcusdhaynes.proseu
+runtime: org.gnome.Platform
+runtime-version: '47'
+sdk: org.gnome.Sdk
+command: proseu
+finish-args: [--share=network, --socket=wayland, --socket=fallback-x11, --device=dri]
+modules:
+  - name: proseu
+    buildsystem: simple
+    build-commands: [install -Dm755 proseu /app/bin/proseu]
+    sources: [{type: file, path: proseu}] # CI-produced Tauri binary
