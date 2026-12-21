@@ -22,7 +22,8 @@ python3 sur/tools/scan-secrets.py dist proseu
 rm -rf sur/dist/bundle && mkdir -p sur/dist/bundle
 node sur/tools/build-bundle.mjs --src dist --out sur/dist/bundle --version 1.0.0 --build "${GITHUB_RUN_NUMBER:-1}" --created "$(date -u +%FT%TZ)" --blob-base https://marcusdhaynes.github.io/ProSeU/sur/objects/
 cp -R dist sur/dist/bundle/interface
-rm -f sur/dist/bundle/interface/sw.js
+rm -f sur/dist/bundle/interface/sw.js sur/dist/bundle/interface/service-worker.js sur/dist/bundle/interface/server.cjs
+find sur/dist/bundle/interface -name '*.map' -delete
 python3 sur/tools/verify-artifact.py bundle sur/dist/bundle
 tar -czf sur/dist/sur-bundle.tar.gz -C sur/dist/bundle .
 ls -l sur/dist/sur-bundle.tar.gz && cat sur/dist/bundle/bundled-release.json

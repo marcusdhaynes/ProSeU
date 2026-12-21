@@ -8,6 +8,7 @@ if [ -z "${SUR_CI_WRAPPED:-}" ]; then
   exit $rc
 fi
 set -euo pipefail
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*"
 cd "$(dirname "$0")/../.."
 OS=$(uname -s)
 mkdir -p sur/dist/bundle && tar -xzf sur/dist/sur-bundle.tar.gz -C sur/dist/bundle
@@ -39,9 +40,9 @@ rm -rf "$D"; ls -l sur/desktop/dist/
 # Zip entry names use '/' on every OS (zipfile), Windows included.
 if python3 --version >/dev/null 2>&1; then PY=python3; else PY=python; fi
 "$PY" sur/tools/verify-artifact.py zip "$D.zip" \
-  --require '/proseu-sur(\.exe)?$' \
-  --require '/bundled/index\.html$' \
-  --require '/bundled/.+\.js$' \
-  --require '/bundled/bundled-release\.json$' \
+  --require 'proseu-sur(\.exe)?$' \
+  --require 'bundled/index\.html$' \
+  --require 'bundled/.+\.js$' \
+  --require 'bundled/bundled-release\.json$' \
   --forbid 'stories\.json$' \
-  --forbid '/bundled/sw\.js$' \
+  --forbid 'bundled/sw\.js$' \

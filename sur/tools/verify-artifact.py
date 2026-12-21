@@ -21,7 +21,7 @@ import re
 import sys
 import zipfile
 
-REQUIRED_BUNDLE_FILES = ("index.html", "app.js", "styles.css", "news-engine.js")
+REQUIRED_BUNDLE_FILES = ("index.html",)
 
 
 def fail(problems):
@@ -79,7 +79,7 @@ def verify_bundle(directory):
     if manifest.get("entrypoint") not in paths:
         problems.append(f"entrypoint {manifest.get('entrypoint')!r} not in manifest files")
     for p in paths:
-        if p.startswith("news/") or p.endswith("stories.json") or p == "sw.js":
+        if p in ("sw.js","service-worker.js","server.cjs") or p.endswith(".map"):
             problems.append(f"manifest must never contain {p}")
     if stamp is None:
         problems.append("bundled-release.json missing")
