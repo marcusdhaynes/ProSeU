@@ -1,9 +1,18 @@
 #!/usr/bin/env bash
+
+# SUR CI diagnostics: capture output, re-emit redacted tail as annotation on failure (logs 403 unauthenticated)
+if [ -z "${SUR_CI_WRAPPED:-}" ]; then
+  export SUR_CI_WRAPPED=1; LOG=$(mktemp); set +e; bash "$0" "$@" >"$LOG" 2>&1; rc=$?; cat "$LOG"
+  if [ $rc -ne 0 ]; then K=error; else K=notice; fi
+  python3 sur/tools/ci-annotate.py "$LOG" $K 2>/dev/null || python sur/tools/ci-annotate.py "$LOG" $K 2>/dev/null || true
+  exit $rc
+fi
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # Stage the interface FIRST: project.yml references sur/ios/www as a folder
 # reference and xcodegen fails if it is absent (deliberately not optional).
 # Run #9 shipped a 9,709-byte IPA with no interface in it at all.
+mkdir -p sur/dist/bundle && tar -xzf sur/dist/sur-bundle.tar.gz -C sur/dist/bundle
 rm -rf sur/ios/www
 bash sur/tools/stage-interface.sh . sur/ios/www
 test -s sur/ios/www/index.html
@@ -24,5 +33,6 @@ python3 sur/tools/verify-artifact.py zip sur/ios/build/ProSeU-ios-unsigned.ipa \
   --require '^Payload/[^/]+\.app/ProSeU$' \
   --require '^Payload/[^/]+\.app/Info\.plist$' \
   --require '^Payload/[^/]+\.app/www/index\.html$' \
+  --require '^Payload/[^/]+\.app/www/.+\.js$' \
   --forbid 'stories\.json$' \
   --forbid '/www/sw\.js$' \
