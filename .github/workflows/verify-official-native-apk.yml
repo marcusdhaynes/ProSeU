@@ -48,7 +48,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/qualification"
           CAP="$RUNNER_TEMP/qualification"
           adb wait-for-device
-          echo "Emulator ABI list: $(adb shell getprop ro.product.cpu.abilist)"
+          abis=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
+          echo "Emulator ABI list: $abis (translated ARM64, not physical ARM device)"
+          [[ ",$abis," == *,arm64-v8a,* ]] || { echo 'No ARM64 ABI translation on this exact runner'; exit 1; }
           # Disable all normal Android Internet connections before installing.
           adb shell cmd connectivity airplane-mode enable
           adb shell svc wifi disable
@@ -67,8 +69,36 @@ jobs:
           fi
           grep -x 'Success' "$CAP/install.txt"
           adb shell pm path "$PACKAGE" | tee "$CAP/package.txt"
-          adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1
+          adb shell dumpsys package "$PACKAGE" | grep 'primaryCpuAbi=arm64-v8a'
+          dismiss_launcher_anr(){
+            # This is only the emulator launcher, never the tested app.
+            adb shell uiautomator dump /sdcard/launcher-anr.xml >/dev/null 2>&1 || return 0
+            adb pull /sdcard/launcher-anr.xml "$CAP/launcher-anr.xml" >/dev/null 2>&1 || return 0
+            local coord
+            if coord=$(python3 - "$CAP/launcher-anr.xml" <<'PY'
+          import re,sys,xml.etree.ElementTree as E
+          root=E.parse(sys.argv[1])
+          system=[n for n in root.iter("node") if n.get("package")=="android"]
+          if not any("pixel launcher" in n.get("text","").lower() and "isn't responding" in n.get("text","").lower() for n in system):
+              sys.exit(1)
+          for n in system:
+              if n.get("resource-id")=="android:id/aerr_close":
+                  b=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
+                  if len(b)==4: print((b[0]+b[2])//2,(b[1]+b[3])//2);sys.exit(0)
+          sys.exit(1)
+          PY
+            ); then
+              echo "Dismiss exact Pixel Launcher ANR only"
+              adb shell input tap $coord
+            fi
+          }
+          dismiss_launcher_anr
+          activity=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PACKAGE" | tr -d '\r' | tail -1)
+          [[ "$activity" == "$PACKAGE/"* ]] || { echo "Unexpected launch activity $activity"; exit 1; }
+          adb shell am start -W -n "$activity" | tee "$CAP/launch.txt"
+          grep -i 'Status: ok' "$CAP/launch.txt"
           for i in {1..15}; do
+            dismiss_launcher_anr
             adb shell pidof "$PACKAGE" || true
             adb shell dumpsys activity activities > "$CAP/activities.txt"
             adb shell uiautomator dump /sdcard/official-ui.xml >/dev/null 2>&1 || true
@@ -108,9 +138,10 @@ jobs:
       - name: Install and launch the exact signed APK, no rebuild
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: 35
+          target: google_apis
           arch: x86_64
-          profile: pixel_6
+          profile: pixel_5
           disable-animations: true
           script: bash "$RUNNER_TEMP/qualify-official.sh"
       - name: Save synthetic emulator evidence only
