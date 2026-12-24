@@ -45,7 +45,7 @@ public final class Acceptance extends Instrumentation {
   final Activity a=startActivitySync(launch);waitForIdleSync();
   final WebView[] ref={null};for(int n=0;n<80&&ref[0]==null;n++){runOnMainSync(()->ref[0]=find(a.getWindow().getDecorView()));Thread.sleep(250);}
   WebView w=ref[0];req(w!=null,"missing actual Tauri WebView");
-  waitJS(w,"(()=>{let t=document.body?.innerText||'';return t.includes('Analyse Situation')||t.includes('Analyze Situation')&&t.includes('Build A Case File')&&t.includes('Catalogue of Law')})()","offline legal hub did not render");
+  waitJS(w,"(()=>{let t=(document.body?.innerText||'').toLowerCase();return (t.includes('analyse situation')||t.includes('analyze situation'))&&t.includes('build a case file')&&t.includes('catalogue of law')})()","offline legal hub did not render");
   String origin=new org.json.JSONArray("["+js(w,"location.origin")+"]").getString(0);
   req(origin.matches("https?://(?:tauri|localhost)(?:\\.localhost)?(?::[0-9]+)?")||origin.equals("tauri://localhost"),"unexpected actual origin "+origin);
   log("ORIGIN="+origin);log("hub actions Analyze Situation / Build A Case File / Catalogue of Law visible");
@@ -65,13 +65,13 @@ public final class Acceptance extends Instrumentation {
   }
   // Production passive update is disabled, no storage, external URL or DOM mutation.
   yes(w,"localStorage.getItem('proseu:passive-display:v2')===null&&!document.documentElement.hasAttribute('data-proseu-passive-spacing')&&!document.documentElement.hasAttribute('data-proseu-passive-motion')","passive runtime must be dormant");
-  yes(w,"(()=>{let a=[...document.querySelectorAll('a')].find(a=>a.innerText.includes('Build A Case File'));if(!a)return false;a.click();return true})()","open legal workspace without submission");
-  waitJS(w,"location.hash.includes('/prepare/new')&&document.body.innerText.includes('Initialize Case File')&&!!document.querySelector('input[name=caseTitle]')","actual case drafting form");
+  yes(w,"(()=>{let a=[...document.querySelectorAll('a')].find(a=>a.innerText.toLowerCase().includes('build a case file')&&a.getClientRects().length);if(!a)return false;a.click();return true})()","open legal workspace without submission");
+  waitJS(w,"location.hash.includes('/prepare/new')&&document.body.innerText.toLowerCase().includes('initialize case file')&&!!document.querySelector('input[name=caseTitle]')","actual case drafting form");
   yes(w,"(()=>{let e=document.querySelector('input[name=caseTitle]');let setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(e,'SYNTHETIC TEST — NOT SUBMITTED');e.dispatchEvent(new Event('input',{bubbles:true}));return e.value==='SYNTHETIC TEST — NOT SUBMITTED'})()","offline synthetic draft field");
   log("actual case draft form opened; synthetic input typed only; never submitted");
   // Return to safe hub; no account, contact, legal service, or AI request.
   yes(w,"(()=>{location.hash='#/';return true})()","return hub");
-  waitJS(w,"document.body.innerText.includes('Build A Case File')","hub return");
+  waitJS(w,"document.body.innerText.toLowerCase().includes('build a case file')","hub return");
   result.putString("stream","\nPASS PROSEU "+mode+"\n");finish(Activity.RESULT_OK,result);
  }catch(Throwable t){java.io.StringWriter sw=new java.io.StringWriter();t.printStackTrace(new java.io.PrintWriter(sw));result.putString("stream","\nFAIL PROSEU "+sw+"\n");finish(Activity.RESULT_CANCELED,result);}}
 }
