@@ -1,0 +1,15 @@
+name: ProSeU isolated passive content fixture
+on:
+  push:
+    branches: [verify/proseu-passive-content-v2]
+    paths: ['sur-v2-fixture/**', '.github/workflows/proseu-passive-fixture.yml']
+permissions:
+  contents: read
+jobs:
+  synthetic-only:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test sur-v2-fixture/passive.test.mjs
