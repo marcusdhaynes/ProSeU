@@ -1,0 +1,133 @@
+name: Held ProSeU passive-only Android upgrade qualification
+on:
+  push:
+    branches: [verify/proseu-native-passive-v2-held]
+    paths: ['web/**', 'sur-v2-fixture/**', '.github/workflows/proseu-native-passive-held.yml']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v5
+        with: {node-version: '24'}
+      - run: node --test sur-v2-fixture/passive.test.mjs sur-v2-fixture/browser-passive.test.mjs
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: '17'}
+      - uses: android-actions/setup-android@v4
+        with: {packages: platform-tools}
+      - uses: dtolnay/rust-toolchain@stable
+        with: {targets: aarch64-linux-android}
+      - name: Verify provider/origin/source boundaries unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code v0.1.125 -- src/firebase src/supabase src/somniel src/ai src-tauri firebase.json .firebaserc firebase-applet-config.json firebase-blueprint.json vite.config.ts
+          test -z "$(git diff --name-only v0.1.125 -- src)"
+          grep -Fq "export const PRODUCTION_TRUST = null" web/passive-display-v2.mjs
+          grep -Fq "startPassiveDisplay();" web/main.tsx
+      - name: Stamp monotonic candidate via existing official build procedure
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="0.1.$(git rev-list --count HEAD)"
+          python3 - "$VERSION" <<'PY'
+          import json, re, sys, pathlib
+          v = sys.argv[1]
+          for f in ["package.json", "src-tauri/tauri.conf.json"]:
+              p = pathlib.Path(f); d = json.loads(p.read_text()); d["version"] = v
+              p.write_text(json.dumps(d, indent=2) + "\n")
+          p = pathlib.Path("src/updates/update-check.ts"); t = p.read_text()
+          t2 = re.sub(r"CURRENT_VERSION = ['\"][^'\"]+['\"]", "CURRENT_VERSION = '" + v + "'", t, count=1)
+          assert t2 != t
+          p.write_text(t2)
+          PY
+      - run: npm install --no-audit --no-fund
+      - run: npx tauri icon app-icon.svg
+      - name: Select installed Android NDK
+        run: |
+          ndk_dir=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          echo "NDK_HOME=$ndk_dir" >> "$GITHUB_ENV"
+      - run: npx tauri android init --ci
+      - run: npx tauri android build --apk --target aarch64
+      - name: Exact existing official signer, held artifact only (no release)
+        shell: bash
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.PROSEU_ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.PROSEU_ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PROSEU_ANDROID_KEY_ALIAS }}
+          CERT_SHA256: ${{ vars.PROSEU_ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then echo "::error::Existing signing route not available on isolated branch"; exit 1; fi
+          test "$CERT_SHA256" = "56b16630a60599976fa4b9e2927d5699b672c3355dd318c4b278838454836981"
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*unsigned.apk' | head -n 1)
+          test -n "$APK"
+          TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          export KEYSTORE="$RUNNER_TEMP/release.p12"; trap 'rm -f "$KEYSTORE" "$RUNNER_TEMP/aligned.apk"' EXIT
+          base64 --decode ".github/signing/proseu-release.p12.enc.b64" | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:KEYSTORE_PASSWORD > "$KEYSTORE"
+          mkdir -p android-output
+          "$TOOLS/zipalign" -f -p 4 "$APK" "$RUNNER_TEMP/aligned.apk"
+          "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out android-output/ProSeU-Android.apk "$RUNNER_TEMP/aligned.apk"
+          "$TOOLS/apksigner" verify --verbose --print-certs android-output/ProSeU-Android.apk | tee "$RUNNER_TEMP/certs.txt"
+          grep -qi "certificate SHA-256 digest: $CERT_SHA256" "$RUNNER_TEMP/certs.txt"
+          grep -Eq 'Verified using v2 scheme.*: true' "$RUNNER_TEMP/certs.txt"
+          grep -Eq 'Verified using v3 scheme.*: true' "$RUNNER_TEMP/certs.txt"
+          bash sur-v2-fixture/android-held-acceptance.sh prepare "$RUNNER_TEMP/proseu-fixture.apk"
+          sha256sum android-output/ProSeU-Android.apk
+          stat -c %s android-output/ProSeU-Android.apk
+      - name: Download exact current signed APK
+        run: |
+          set -euo pipefail
+          test ! -e "$RUNNER_TEMP/release.p12"
+          curl -fLsS --retry 3 -o "$RUNNER_TEMP/official.apk" https://github.com/marcusdhaynes/ProSeU/releases/download/v0.1.125/ProSeU-Android.apk
+          test "$(stat -c %s "$RUNNER_TEMP/official.apk")" = 7575802
+          echo "8ab380ca7d26f3848a741ffb3f6351cc6549dddb0e6a873d488a905e640c0538  $RUNNER_TEMP/official.apk"|sha256sum -c -
+      - name: Enable emulator KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android14 exact signed ARM64 translated upgrade
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: bash sur-v2-fixture/android-held-acceptance.sh run "$RUNNER_TEMP/official.apk" android-output/ProSeU-Android.apk "$RUNNER_TEMP/proseu-fixture.apk"
+      - name: Android16 exact same signed ARM64 translated upgrade
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: bash sur-v2-fixture/android-held-acceptance.sh run "$RUNNER_TEMP/official.apk" android-output/ProSeU-Android.apk "$RUNNER_TEMP/proseu-fixture.apk"
+      - name: Preserve only fully-qualified held APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProSeU-native-passive-held
+          path: android-output/ProSeU-Android.apk
+          retention-days: 1
+          if-no-files-found: error
+      - name: Preserve synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProSeU-offline-synthetic-evidence
+          path: ${{ runner.temp }}/proseu-proof/
+          retention-days: 1
+          if-no-files-found: warn
+      - name: Remove test-only instrumentation
+        if: always()
+        run: rm -f "$RUNNER_TEMP/proseu-fixture.apk" "$RUNNER_TEMP/release.p12" android-output/ProSeU-Android.apk
