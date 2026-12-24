@@ -1,4 +1,8 @@
 import React,{Suspense,useMemo} from 'react';
+import {startPassiveDisplay} from './passive-display-v2.mjs';
+import './passive-display-v2.css';
+// Native and web entry both fail closed until an app-specific production trust is approved.
+startPassiveDisplay();
 import {initSomnielLogin} from '../src/somniel/SomnielLogin';
 initSomnielLogin();import {createRoot} from 'react-dom/client';import {HashRouter,Routes,Route,useParams} from 'react-router-dom';import AppLayout from './layout';
 import DatabaseCheckPage from '../src/app/database-check/page';
