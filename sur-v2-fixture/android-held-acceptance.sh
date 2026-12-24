@@ -104,8 +104,24 @@ newcode=$(sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" <<<"$newb")
 test "$newcode" -gt "$oldcode"
 api=$(adb shell getprop ro.build.version.sdk |tr -d '\r'); proof="$RUNNER_TEMP/proseu-proof/api-$api";mkdir -p "$proof"
 abis=$(adb shell getprop ro.product.cpu.abilist|tr -d '\r');echo "Actual emulator ABI $abis";[[ ",$abis," == *,arm64-v8a,* ]] || { echo 'No ARM64 translation; cannot test exact official native release';exit 1;}
-adb shell cmd connectivity airplane-mode enable;adb shell svc wifi disable;adb shell svc data disable
-for i in {1..20};do adb shell dumpsys connectivity >"$proof/connectivity.txt";grep -Eiq 'Active default network: (none|null)' "$proof/connectivity.txt" && break;sleep 1;done
+# Some API36 Google APIs AVDs announce boot completion before telephony
+# service registration. A missing phone command is not an offline proof:
+# require airplane ON, Wi-Fi OFF, connectivity service present, and no
+# active default route twice, with actual external TCP denial in each app probe.
+stable=0
+for i in {1..45};do
+  adb shell cmd connectivity airplane-mode enable >/dev/null 2>&1 || true
+  adb shell svc wifi disable >/dev/null 2>&1 || true
+  adb shell svc data disable >/dev/null 2>&1 || true
+  airplane=$(adb shell settings get global airplane_mode_on 2>/dev/null|tr -d '\r' || true)
+  wifi=$(adb shell settings get global wifi_on 2>/dev/null|tr -d '\r' || true)
+  adb shell dumpsys connectivity >"$proof/connectivity.txt" 2>&1 || true
+  if [ "$airplane" = 1 ] && [ "$wifi" = 0 ] && grep -Eiq 'Active default network: (none|null)' "$proof/connectivity.txt"; then
+    stable=$((stable+1));[ "$stable" -ge 2 ] && break
+  else stable=0;fi
+  sleep 2
+done
+test "$stable" -ge 2 || { echo 'Actual offline state not established; refusing app launch';exit 1; }
 grep -Ei 'Active default network: (none|null)' "$proof/connectivity.txt"
 # Only the disposable emulator. Dismiss unrelated launcher ANR before the test.
 adb shell am force-stop com.google.android.apps.nexuslauncher || true
