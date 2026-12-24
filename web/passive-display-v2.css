@@ -1,0 +1,3 @@
+/* Only two static, locally compiled cosmetic modes, dormant by default. */
+html[data-proseu-passive-spacing=compact] main :where(.gap-6){gap:1rem}
+html[data-proseu-passive-motion=reduced] main :where(*){animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
